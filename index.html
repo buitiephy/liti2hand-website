@@ -734,7 +734,7 @@
       if (!p || !confirm('Xóa sản phẩm này khỏi danh sách?')) return;
       try {
         const fileIds = Array.isArray(p.imageKitFileIds) && p.imageKitFileIds.length
-          ? p.imageKitFileIds
+          ? p.imageKitFileIds.filter(Boolean)
           : (p.imageKitFileId ? [p.imageKitFileId] : []);
         if (fileIds.length) {
           const token = await getAdminToken();
