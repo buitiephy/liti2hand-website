@@ -175,6 +175,114 @@
     let editingPhotoProductId = null;
     let editingPhotoItems = [];
 
+    const SHEETS_SYNC_URL = API_BASE + '/sheets/products';
+    const SHEETS_SYNC_CACHE_KEY = 'liti2hand_sheets_sync_v1';
+    const SHEETS_SYNC_INTERVAL = 48 * 60 * 60 * 1000;
+
+    function applySheetSyncData(sheetProducts) {
+      if (!Array.isArray(sheetProducts) || !products.length) return;
+
+      const sheetByCode = new Map();
+      sheetProducts.forEach((item) => {
+        const code = String(item.productCode || '').trim();
+        if (code) sheetByCode.set(code, item);
+      });
+
+      let changed = false;
+
+      products = products.map((product) => {
+        const code = String(product.productCode || '').trim();
+        const sheetProduct = sheetByCode.get(code);
+        if (!sheetProduct) return product;
+
+        const updated = { ...product };
+        const sheetName = String(sheetProduct.name || '').trim();
+        const sheetSize = String(sheetProduct.size || '').trim();
+        const stockQuantity = Number(sheetProduct.stockQuantity);
+
+        if (sheetName && updated.name !== sheetName) {
+          updated.name = sheetName;
+          changed = true;
+        }
+
+        if (sheetSize) {
+          const sizes = sheetSize.split(',').map((value) => value.trim()).filter(Boolean);
+          if (JSON.stringify(updated.sizes || []) !== JSON.stringify(sizes)) {
+            updated.sizes = sizes;
+            changed = true;
+          }
+        }
+
+        if (Number.isFinite(stockQuantity)) {
+          const stockHidden = stockQuantity <= 0;
+          if (updated.stockHidden !== stockHidden) {
+            updated.stockHidden = stockHidden;
+            changed = true;
+          }
+          if (updated.stockQuantity !== stockQuantity) {
+            updated.stockQuantity = stockQuantity;
+            changed = true;
+          }
+        }
+
+        return updated;
+      });
+
+      if (changed) {
+        renderProducts();
+        if (auth.currentUser && auth.currentUser.uid) renderAdminProducts();
+      }
+    }
+
+    function applyCachedSheetSync() {
+      try {
+        const cached = JSON.parse(localStorage.getItem(SHEETS_SYNC_CACHE_KEY) || 'null');
+        if (cached && Array.isArray(cached.products)) {
+          applySheetSyncData(cached.products);
+        }
+      } catch (error) {
+        console.warn('Không đọc được dữ liệu đồng bộ đã lưu:', error);
+      }
+    }
+
+    async function refreshSheetSyncIfDue() {
+      let cached = null;
+
+      try {
+        cached = JSON.parse(localStorage.getItem(SHEETS_SYNC_CACHE_KEY) || 'null');
+      } catch (error) {
+        console.warn('Không đọc được thời điểm đồng bộ gần nhất:', error);
+      }
+
+      const lastSync = Number(cached && cached.syncedAt);
+      if (lastSync && Date.now() - lastSync < SHEETS_SYNC_INTERVAL) return;
+
+      try {
+        const response = await fetch(SHEETS_SYNC_URL, { method: 'GET' });
+        if (!response.ok) throw new Error('Cloudflare Worker trả về HTTP ' + response.status);
+
+        const data = await response.json();
+        if (data.success !== true || !Array.isArray(data.products)) {
+          throw new Error('Dữ liệu Google Sheets không hợp lệ.');
+        }
+
+        applySheetSyncData(data.products);
+
+        try {
+          localStorage.setItem(SHEETS_SYNC_CACHE_KEY, JSON.stringify({
+            syncedAt: Date.now(),
+            products: data.products
+          }));
+        } catch (error) {
+          console.warn('Không lưu được bộ nhớ đệm đồng bộ:', error);
+        }
+
+        console.info('Đã đồng bộ dữ liệu Google Sheets:', data.count, 'sản phẩm.');
+      } catch (error) {
+        console.error('Đồng bộ Google Sheets thất bại:', error);
+      }
+    }
+
     $('year').textContent = new Date().getFullYear();
 
     function showMessage(message, isError = true) {
@@ -194,7 +302,10 @@
 
     function renderProducts() {
       const visible = products.filter((p) => {
-        if ((p.status === 'sold' && !isAdminLoggedIn) || (p.isHidden === true && !isAdminLoggedIn)) return false;
+        if (
+          !isAdminLoggedIn &&
+          (p.status === 'sold' || p.isHidden === true || p.stockHidden === true)
+        ) return false;
         if (activeFilter === 'new') return true;
         if (activeFilter === 'all') return true;
         return (p.sizes || []).map(String).includes(activeFilter);
@@ -228,6 +339,9 @@
         const soldBadge = isAdminLoggedIn && p.status === 'sold'
           ? '<span class="absolute bottom-2 right-2 z-10 rounded-full bg-rose-700/90 px-2.5 py-1 text-[10px] font-semibold text-white">ĐÃ BÁN</span>'
           : '';
+        const stockBadge = isAdminLoggedIn && p.stockHidden === true
+          ? '<span class="absolute bottom-2 left-2 z-10 rounded-full bg-amber-700/90 px-2.5 py-1 text-[10px] font-semibold text-white">HẾT HÀNG</span>'
+          : '';
 
         return '<div class="group relative min-w-0">' +
           '<div class="relative overflow-hidden bg-stone-200">' +
@@ -237,6 +351,7 @@
           adminButtons +
           conditionBadge +
           hiddenBadge +
+          stockBadge +
           soldBadge +
           '</div>' +
           '<button type="button" class="block w-full px-1 py-2 text-left" data-product="' + p.id + '">' +
@@ -306,8 +421,10 @@
       try {
         const snapshot = await getDocs(query(collection(db, 'shoes'), orderBy('createdAt', 'desc')));
         products = snapshot.docs.map((item) => ({ id: item.id, ...item.data() }));
+        applyCachedSheetSync();
         renderProducts();
         if (auth.currentUser && auth.currentUser.uid) renderAdminProducts();
+        refreshSheetSyncIfDue();
       } catch (error) {
         console.error(error);
         $('status').textContent = 'Chưa tải được danh sách. Cần kiểm tra quyền đọc Firestore và dữ liệu sản phẩm.';
