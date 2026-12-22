@@ -404,12 +404,16 @@
         if (activeFilter === 'all') return true;
         const productSizes = (p.sizes || []).map((size) => String(size).trim().toLowerCase());
         if (activeFilter === '40.5') {
-          return productSizes.some((size) => ['40.5', '40,5', '40 2/3', '40⅔'].includes(size)) ||
-            (productSizes.includes('40') && productSizes.includes('5'));
+          return productSizes.some((size) => ['40.5', '40,5', '40 2/3', '40⅔'].includes(size));
         }
         if (activeFilter === '42.5') {
-          return productSizes.some((size) => ['42.5', '42,5', '42 2/3', '42⅔'].includes(size)) ||
-            (productSizes.includes('42') && productSizes.includes('5'));
+          return productSizes.some((size) => ['42.5', '42,5', '42 2/3', '42⅔'].includes(size));
+        }
+        if (activeFilter === '40') {
+          return productSizes.includes('40');
+        }
+        if (activeFilter === '42') {
+          return productSizes.includes('42');
         }
         return productSizes.includes(activeFilter);
       });
