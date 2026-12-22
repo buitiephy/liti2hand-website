@@ -52,9 +52,6 @@
       <div class="mt-5 flex flex-wrap items-center gap-2">
         <button class="filter-btn active" data-size="all">Tất cả</button>
         <button class="filter-btn" data-size="new">Hàng mới về</button>
-        <button class="filter-btn" data-size="36">Size 36</button>
-        <button class="filter-btn" data-size="37">Size 37</button>
-        <button class="filter-btn" data-size="38">Size 38</button>
         <button class="filter-btn" data-size="39">Size 39</button>
         <button class="filter-btn" data-size="40">Size 40</button>
         <button class="filter-btn" data-size="41">Size 41</button>
@@ -62,6 +59,7 @@
         <button class="filter-btn" data-size="43">Size 43</button>
         <button class="filter-btn" data-size="44">Size 44</button>
         <button class="filter-btn" data-size="45">Size 45</button>
+        <button id="archived-filter" class="filter-btn hidden" data-size="archived">Hết hàng / Đã bán</button>
       </div>
       <div id="status" class="py-8 text-center text-sm text-stone-500">Đang kết nối kho sản phẩm...</div>
       <div id="product-grid" class="grid grid-cols-3 gap-1.5 sm:gap-3"></div>
@@ -394,11 +392,12 @@
     let isAdminLoggedIn = false;
 
     function renderProducts() {
+      const isArchived = (p) => p.status === 'sold' || p.isHidden === true || p.stockHidden === true;
       const visible = products.filter((p) => {
-        if (
-          !isAdminLoggedIn &&
-          (p.status === 'sold' || p.isHidden === true || p.stockHidden === true)
-        ) return false;
+        if (activeFilter === 'archived') {
+          return isAdminLoggedIn && isArchived(p);
+        }
+        if (isArchived(p)) return false;
         if (activeFilter === 'new') return true;
         if (activeFilter === 'all') return true;
         return (p.sizes || []).map(String).includes(activeFilter);
@@ -527,6 +526,7 @@
 
     document.querySelectorAll('[data-size]').forEach((button) => {
       button.addEventListener('click', () => {
+        if (button.dataset.size === 'archived' && !isAdminLoggedIn) return;
         activeFilter = button.dataset.size;
         document.querySelectorAll('[data-size]').forEach((b) => b.classList.toggle('active', b === button));
         renderProducts();
@@ -559,6 +559,13 @@
       isAdminLoggedIn = !!user;
       $('login-panel').classList.toggle('hidden', !!user);
       $('manage-panel').classList.toggle('hidden', !user);
+      $('archived-filter').classList.toggle('hidden', !user);
+      if (!user && activeFilter === 'archived') {
+        activeFilter = 'all';
+        document.querySelectorAll('[data-size]').forEach((button) => {
+          button.classList.toggle('active', button.dataset.size === 'all');
+        });
+      }
       if (user) {
         renderAdminProducts();
         await syncSheetProductsToFirestore();
