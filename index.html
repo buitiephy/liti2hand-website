@@ -169,7 +169,7 @@
         const image = String(p.imageUrl || '').replace(/&/g, '&amp;').replace(/"/g, '&quot;');
         const title = String(p.name || p.brand || 'Giày 2hand').replace(/</g, '&lt;').replace(/>/g, '&gt;');
         const editButton = isAdminLoggedIn
-          ? '<button type="button" data-edit-card="' + p.id + '" class="absolute right-2 top-2 z-20 rounded-full border border-stone-200 bg-white px-3 py-2 text-xs font-bold text-stone-900 shadow-lg">Sửa</button>'
+          ? '<button type="button" data-edit-card="' + p.id + '" aria-label="Chỉnh sửa sản phẩm" title="Chỉnh sửa sản phẩm" class="absolute right-2 top-2 z-20 flex h-9 w-9 items-center justify-center rounded-full border border-stone-200 bg-white text-stone-900 shadow-lg hover:bg-stone-100"><svg xmlns="http://www.w3.org/2000/svg" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L8 18l-4 1 1-4Z"/></svg></button>'
           : '';
 
         return '<div class="group relative min-w-0">' +
