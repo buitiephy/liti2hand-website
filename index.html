@@ -180,7 +180,7 @@
     const SHEETS_SYNC_INTERVAL = 48 * 60 * 60 * 1000;
 
     function applySheetSyncData(sheetProducts) {
-      if (!Array.isArray(sheetProducts) || !products.length) return;
+      if (!Array.isArray(sheetProducts)) return;
 
       const sheetByCode = new Map();
       sheetProducts.forEach((item) => {
@@ -280,6 +280,93 @@
         console.info('Đã đồng bộ dữ liệu Google Sheets:', data.count, 'sản phẩm.');
       } catch (error) {
         console.error('Đồng bộ Google Sheets thất bại:', error);
+      }
+    }
+
+
+    const ADMIN_SHEETS_SYNC_KEY = 'liti2hand_admin_sheets_sync_v1';
+
+    async function syncSheetProductsToFirestore() {
+      if (!auth.currentUser) return;
+      let lastAdminSync = 0;
+      try {
+        lastAdminSync = Number(localStorage.getItem(ADMIN_SHEETS_SYNC_KEY) || 0);
+      } catch (error) {
+        console.warn('Không đọc được lịch sử đồng bộ Admin:', error);
+      }
+      if (lastAdminSync && Date.now() - lastAdminSync < SHEETS_SYNC_INTERVAL) return;
+
+      try {
+        const response = await fetch(SHEETS_SYNC_URL, { method: 'GET' });
+        if (!response.ok) throw new Error('Cloudflare Worker trả về HTTP ' + response.status);
+        const data = await response.json();
+        if (data.success !== true || !Array.isArray(data.products)) throw new Error('Dữ liệu Google Sheets không hợp lệ.');
+
+        const snapshot = await getDocs(collection(db, 'shoes'));
+        const existingByCode = new Map();
+        snapshot.docs.forEach((item) => {
+          const product = item.data();
+          const code = String(product.productCode || '').trim();
+          if (code) existingByCode.set(code, { id: item.id, ...product });
+        });
+
+        let created = 0;
+        let updated = 0;
+        for (const row of data.products) {
+          const code = String(row.productCode || '').trim();
+          if (!code) continue;
+          const name = String(row.name || '').trim();
+          const sizes = String(row.size || '').split(',').map((value) => value.trim()).filter(Boolean);
+          const stockQuantity = Number(row.stockQuantity);
+          if (!Number.isFinite(stockQuantity) || stockQuantity < 0) continue;
+
+          const existing = existingByCode.get(code);
+          if (existing) {
+            const stockHidden = stockQuantity <= 0;
+            const needsUpdate = existing.name !== name ||
+              JSON.stringify(existing.sizes || []) !== JSON.stringify(sizes) ||
+              Number(existing.stockQuantity) !== stockQuantity ||
+              existing.stockHidden !== stockHidden;
+            if (needsUpdate) {
+              await updateDoc(doc(db, 'shoes', existing.id), { name, sizes, stockQuantity, stockHidden });
+              updated++;
+            }
+          } else {
+            await addDoc(collection(db, 'shoes'), {
+              productCode: code,
+              name: name || 'Sản phẩm mới',
+              price: 0,
+              sizes,
+              condition: 'used',
+              imageUrl: '',
+              imageKitFileId: '',
+              imageUrls: [],
+              imageKitFileIds: [],
+              status: 'available',
+              isHidden: false,
+              stockQuantity,
+              stockHidden: stockQuantity <= 0,
+              createdAt: serverTimestamp()
+            });
+            created++;
+          }
+        }
+
+        try {
+          localStorage.setItem(ADMIN_SHEETS_SYNC_KEY, String(Date.now()));
+          localStorage.setItem(SHEETS_SYNC_CACHE_KEY, JSON.stringify({ syncedAt: Date.now(), products: data.products }));
+        } catch (error) {
+          console.warn('Không lưu được lịch sử đồng bộ:', error);
+        }
+
+        console.info('Đồng bộ Firestore hoàn tất. Tạo mới:', created, 'Cập nhật:', updated);
+        if (created || updated) {
+          showMessage('Đồng bộ Google Sheets hoàn tất: tạo ' + created + ' sản phẩm mới, cập nhật ' + updated + ' sản phẩm.', false);
+          await loadProducts();
+        }
+      } catch (error) {
+        console.error('Không thể đồng bộ Google Sheets vào Firestore:', error);
+        showMessage('Không thể tự tạo/cập nhật sản phẩm từ Google Sheets. Kiểm tra kết nối và quyền Admin.');
       }
     }
 
@@ -462,11 +549,14 @@
         : 'Có thể chọn nhiều ảnh cùng lúc. Ảnh đầu tiên sẽ làm ảnh đại diện; mỗi ảnh gốc tối đa 12 MB.';
     });
 
-    onAuthStateChanged(auth, (user) => {
+    onAuthStateChanged(auth, async (user) => {
       isAdminLoggedIn = !!user;
       $('login-panel').classList.toggle('hidden', !!user);
       $('manage-panel').classList.toggle('hidden', !user);
-      if (user) renderAdminProducts();
+      if (user) {
+        renderAdminProducts();
+        await syncSheetProductsToFirestore();
+      }
       renderProducts();
     });
 
