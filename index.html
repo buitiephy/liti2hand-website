@@ -54,8 +54,10 @@
         <button class="filter-btn" data-size="new">Hàng mới về</button>
         <button class="filter-btn" data-size="39">Size 39</button>
         <button class="filter-btn" data-size="40">Size 40</button>
+        <button class="filter-btn" data-size="40.5">Size 40,5</button>
         <button class="filter-btn" data-size="41">Size 41</button>
         <button class="filter-btn" data-size="42">Size 42</button>
+        <button class="filter-btn" data-size="42.5">Size 42,5</button>
         <button class="filter-btn" data-size="43">Size 43</button>
         <button class="filter-btn" data-size="44">Size 44</button>
         <button class="filter-btn" data-size="45">Size 45</button>
@@ -400,7 +402,16 @@
         if (isArchived(p)) return false;
         if (activeFilter === 'new') return true;
         if (activeFilter === 'all') return true;
-        return (p.sizes || []).map(String).includes(activeFilter);
+        const productSizes = (p.sizes || []).map((size) => String(size).trim().toLowerCase());
+        if (activeFilter === '40.5') {
+          return productSizes.some((size) => ['40.5', '40,5', '40 2/3', '40⅔'].includes(size)) ||
+            (productSizes.includes('40') && productSizes.includes('5'));
+        }
+        if (activeFilter === '42.5') {
+          return productSizes.some((size) => ['42.5', '42,5', '42 2/3', '42⅔'].includes(size)) ||
+            (productSizes.includes('42') && productSizes.includes('5'));
+        }
+        return productSizes.includes(activeFilter);
       });
       $('product-count').textContent = visible.length + ' sản phẩm';
       $('status').classList.toggle('hidden', visible.length > 0);
