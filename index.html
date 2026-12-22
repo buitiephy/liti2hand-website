@@ -156,7 +156,7 @@
 
     function renderProducts() {
       const visible = products.filter((p) => {
-        if (p.status === 'sold' || p.isHidden === true) return false;
+        if (p.status === 'sold' || (p.isHidden === true && !isAdminLoggedIn)) return false;
         if (activeFilter === 'new') return true;
         if (activeFilter === 'all') return true;
         return (p.sizes || []).map(String).includes(activeFilter);
@@ -168,8 +168,17 @@
       $('product-grid').innerHTML = visible.map((p) => {
         const image = String(p.imageUrl || '').replace(/&/g, '&amp;').replace(/"/g, '&quot;');
         const title = String(p.name || p.brand || 'Giày 2hand').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-        const editButton = isAdminLoggedIn
-          ? '<button type="button" data-edit-card="' + p.id + '" aria-label="Chỉnh sửa sản phẩm" title="Chỉnh sửa sản phẩm" class="absolute right-2 top-2 z-20 flex h-9 w-9 items-center justify-center rounded-full border border-stone-200 bg-white text-stone-900 shadow-lg hover:bg-stone-100"><svg xmlns="http://www.w3.org/2000/svg" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L8 18l-4 1 1-4Z"/></svg></button>'
+        const adminButtons = isAdminLoggedIn
+          ? '<div class="absolute right-2 top-2 z-20 flex gap-2">' +
+            '<button type="button" data-edit-card="' + p.id + '" aria-label="Chỉnh sửa sản phẩm" title="Chỉnh sửa sản phẩm" class="flex h-9 w-9 items-center justify-center rounded-full border border-stone-200 bg-white text-stone-900 shadow-lg hover:bg-stone-100"><svg xmlns="http://www.w3.org/2000/svg" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L8 18l-4 1 1-4Z"/></svg></button>' +
+            '<button type="button" data-toggle-visibility="' + p.id + '" aria-label="' + (p.isHidden === true ? 'Hiện sản phẩm' : 'Ẩn sản phẩm') + '" title="' + (p.isHidden === true ? 'Hiện sản phẩm' : 'Ẩn sản phẩm') + '" class="flex h-9 w-9 items-center justify-center rounded-full border border-stone-200 bg-white text-stone-900 shadow-lg hover:bg-stone-100">' +
+            (p.isHidden === true
+              ? '<svg xmlns="http://www.w3.org/2000/svg" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg>'
+              : '<svg xmlns="http://www.w3.org/2000/svg" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3l18 18"/><path d="M10.6 10.6a2 2 0 0 0 2.8 2.8"/><path d="M9.9 5.2A11 11 0 0 1 12 5c6.5 0 10 7 10 7a16 16 0 0 1-3.1 3.9"/><path d="M6.2 6.2C3.5 8 2 12 2 12s3.5 7 10 7c1.2 0 2.3-.2 3.3-.6"/></svg>') +
+            '</button></div>'
+          : '';
+        const hiddenBadge = isAdminLoggedIn && p.isHidden === true
+          ? '<span class="absolute bottom-2 left-2 z-10 rounded-full bg-stone-900/85 px-2.5 py-1 text-[10px] font-semibold text-white">ĐANG ẨN</span>'
           : '';
 
         return '<div class="group relative min-w-0">' +
@@ -177,7 +186,8 @@
           '<button type="button" class="block w-full text-left" data-product="' + p.id + '">' +
           '<img class="product-image w-full transition duration-300 group-hover:scale-[1.02]" loading="lazy" src="' + image + '" alt="' + title + '">' +
           '</button>' +
-          editButton +
+          adminButtons +
+          hiddenBadge +
           '</div>' +
           '<button type="button" class="block w-full px-1 py-2 text-left" data-product="' + p.id + '">' +
           '<p class="truncate text-xs font-semibold sm:text-sm">' + title + '</p>' +
@@ -192,6 +202,12 @@
         button.addEventListener('click', (event) => {
           event.stopPropagation();
           editProduct(button.dataset.editCard);
+        });
+      });
+      $('product-grid').querySelectorAll('[data-toggle-visibility]').forEach((button) => {
+        button.addEventListener('click', (event) => {
+          event.stopPropagation();
+          toggleProductVisibility(button.dataset.toggleVisibility);
         });
       });
     }
@@ -324,6 +340,26 @@
       $('admin-products').querySelectorAll('[data-delete]').forEach((button) => {
         button.addEventListener('click', () => deleteProduct(button.dataset.delete));
       });
+    }
+
+    async function toggleProductVisibility(id) {
+      const product = products.find((item) => item.id === id);
+      if (!product) return;
+
+      const willHide = product.isHidden !== true;
+      const actionText = willHide ? 'ẩn' : 'hiện';
+      if (!confirm('Bạn muốn ' + actionText + ' sản phẩm này?')) return;
+
+      try {
+        await updateDoc(doc(db, 'shoes', id), { isHidden: willHide });
+        product.isHidden = willHide;
+        renderProducts();
+        renderAdminProducts();
+        showMessage(willHide ? 'Đã ẩn sản phẩm khỏi website.' : 'Đã hiển thị sản phẩm trên website.', false);
+      } catch (error) {
+        console.error(error);
+        showMessage('Không thể thay đổi trạng thái sản phẩm. Kiểm tra quyền Admin và kết nối mạng.');
+      }
     }
 
     async function editProduct(id) {
