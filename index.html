@@ -113,8 +113,13 @@
           <button id="save-product" class="w-full rounded-xl bg-stone-900 py-3 text-sm font-semibold text-white">Tải ảnh và đăng sản phẩm</button>
         </form>
         <div class="mt-5 border-t border-stone-200 pt-4">
-          <h3 class="text-sm font-bold">Sản phẩm hiện có</h3>
+          <h3 class="text-sm font-bold">Sản phẩm đang kinh doanh</h3>
           <div id="admin-products" class="mt-2 space-y-2 text-sm"></div>
+        </div>
+        <div class="mt-5 border-t border-stone-200 pt-4">
+          <h3 class="text-sm font-bold">Sản phẩm đã bán / đã ẩn</h3>
+          <p class="mt-1 text-xs text-stone-500">Chỉ Admin mới xem được. Sản phẩm được giữ lại để có thể khôi phục.</p>
+          <div id="admin-archived-products" class="mt-2 space-y-2 text-sm"></div>
         </div>
         <button id="logout-button" class="mt-5 w-full rounded-xl border border-stone-300 py-2.5 text-sm font-semibold">Đăng xuất</button>
       </div>
@@ -681,16 +686,56 @@
     });
 
     function renderAdminProducts() {
-      $('admin-products').innerHTML = products.map((p) =>
-        '<div class="flex items-center justify-between gap-3 border-b border-stone-100 py-2">' +
-        '<span class="min-w-0 truncate">' +
-        String(p.productCode || p.name || 'Sản phẩm').replace(/</g, '&lt;') + ' <span class="text-xs font-semibold ' + (p.condition === 'new' ? 'text-emerald-700' : 'text-stone-500') + '">· ' + (p.condition === 'new' ? 'NEW' : 'USED') + '</span>' +
-        (p.status === 'sold' ? ' <span class="text-xs font-semibold text-rose-700">· Đã bán</span>' : '') +
-        '</span><button class="shrink-0 text-xs font-semibold text-rose-700" data-delete="' + p.id + '">Xóa</button></div>'
-      ).join('') || '<p class="text-xs text-stone-500">Chưa có sản phẩm.</p>';
+      const isArchived = (p) =>
+        p.status === 'sold' || p.isHidden === true || p.stockHidden === true;
 
-      $('admin-products').querySelectorAll('[data-delete]').forEach((button) => {
+      const activeProducts = products.filter((p) => !isArchived(p));
+      const archivedProducts = products.filter(isArchived);
+
+      const renderRow = (p, archived) => {
+        const code = String(p.productCode || '').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+        const name = String(p.name || 'Chưa có tên').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+        const size = (p.sizes || []).map(String).join(', ');
+        const reasons = [];
+        if (p.status === 'sold') reasons.push('<span class="rounded-full bg-rose-100 px-2 py-1 text-[10px] font-semibold text-rose-700">ĐÃ BÁN</span>');
+        if (p.isHidden === true) reasons.push('<span class="rounded-full bg-stone-200 px-2 py-1 text-[10px] font-semibold text-stone-700">ĐÃ ẨN</span>');
+        if (p.stockHidden === true) reasons.push('<span class="rounded-full bg-amber-100 px-2 py-1 text-[10px] font-semibold text-amber-800">HẾT HÀNG</span>');
+
+        let actions = '';
+        if (archived) {
+          if (p.status === 'sold') {
+            actions += '<button class="text-xs font-semibold text-emerald-700" data-restore-sold="' + p.id + '">Khôi phục bán</button>';
+          }
+          if (p.isHidden === true) {
+            actions += '<button class="text-xs font-semibold text-emerald-700" data-restore-hidden="' + p.id + '">Hiện lại</button>';
+          }
+          if (p.stockHidden === true) {
+            actions += '<span class="text-[11px] text-stone-500">Tự hiện khi tồn kho tăng</span>';
+          }
+        }
+        actions += '<button class="text-xs font-semibold text-rose-700" data-delete="' + p.id + '">Xóa</button>';
+
+        return '<div class="grid grid-cols-1 gap-2 border-b border-stone-100 py-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">' +
+          '<div class="min-w-0">' +
+          '<p class="truncate text-xs font-semibold">' + code + ' · ' + name + '</p>' +
+          '<p class="mt-1 text-xs text-stone-500">Size: ' + (size || 'Chưa có') + ' · Giá: ' + formatPrice(p.price || p.sellingPrice) + '</p>' +
+          '<div class="mt-2 flex flex-wrap gap-1">' + (reasons.join('') || '<span class="rounded-full bg-emerald-100 px-2 py-1 text-[10px] font-semibold text-emerald-700">ĐANG BÁN</span>') + '</div>' +
+          '</div><div class="flex flex-wrap items-center gap-3">' + actions + '</div></div>';
+      };
+
+      $('admin-products').innerHTML = activeProducts.map((p) => renderRow(p, false)).join('') ||
+        '<p class="py-3 text-xs text-stone-500">Chưa có sản phẩm đang kinh doanh.</p>';
+      $('admin-archived-products').innerHTML = archivedProducts.map((p) => renderRow(p, true)).join('') ||
+        '<p class="py-3 text-xs text-stone-500">Chưa có sản phẩm đã bán hoặc đã ẩn.</p>';
+
+      $('manage-panel').querySelectorAll('[data-delete]').forEach((button) => {
         button.addEventListener('click', () => deleteProduct(button.dataset.delete));
+      });
+      $('manage-panel').querySelectorAll('[data-restore-sold]').forEach((button) => {
+        button.addEventListener('click', () => toggleProductSold(button.dataset.restoreSold));
+      });
+      $('manage-panel').querySelectorAll('[data-restore-hidden]').forEach((button) => {
+        button.addEventListener('click', () => toggleProductVisibility(button.dataset.restoreHidden));
       });
     }
 
