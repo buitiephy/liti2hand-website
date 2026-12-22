@@ -69,7 +69,12 @@
   <div id="detail-modal" class="modal-backdrop fixed inset-0 z-40 hidden items-center justify-center p-4">
     <div class="relative max-h-[92vh] w-full max-w-lg overflow-auto rounded-2xl bg-white p-4 shadow-2xl">
       <button id="detail-close" class="absolute right-3 top-3 z-10 rounded-full bg-white/90 px-3 py-1 text-lg">×</button>
-      <img id="detail-image" class="max-h-[58vh] w-full rounded-xl object-contain" alt="Ảnh sản phẩm">
+      <div class="relative">
+        <img id="detail-image" class="max-h-[58vh] w-full rounded-xl object-contain" alt="Ảnh sản phẩm">
+        <button id="detail-prev" type="button" class="absolute left-2 top-1/2 -translate-y-1/2 rounded-full bg-white/90 px-3 py-2 text-xl shadow" aria-label="Ảnh trước">‹</button>
+        <button id="detail-next" type="button" class="absolute right-2 top-1/2 -translate-y-1/2 rounded-full bg-white/90 px-3 py-2 text-xl shadow" aria-label="Ảnh tiếp theo">›</button>
+      </div>
+      <p id="detail-image-count" class="mt-2 text-center text-xs text-stone-500"></p>
       <div class="px-1 pb-2 pt-4">
         <p id="detail-code" class="text-xs text-stone-500"></p>
         <h3 id="detail-name" class="mt-1 text-xl font-bold"></h3>
@@ -100,8 +105,8 @@
           <input id="product-price" class="field" type="number" min="0" placeholder="Giá bán (VNĐ)">
           <input id="product-sizes" class="field" required placeholder="Size, cách nhau bằng dấu phẩy (ví dụ: 40, 41, 42)">
           <select id="product-condition" class="field" aria-label="Tình trạng giày"><option value="used" selected>USED – Giày đã qua sử dụng</option><option value="new">NEW – Giày mới, chưa qua sử dụng</option></select>
-          <input id="product-image" class="field" type="file" accept="image/*" required>
-          <p class="text-xs leading-5 text-stone-500">Ảnh sẽ được tải lên ImageKit. Chỉ tài khoản Admin được phép thực hiện thao tác này.</p>
+          <input id="product-image" class="field" type="file" accept="image/*" multiple required>
+          <p id="product-image-hint" class="text-xs leading-5 text-stone-500">Có thể chọn nhiều ảnh cùng lúc. Ảnh đầu tiên sẽ làm ảnh đại diện; mỗi ảnh gốc tối đa 12 MB.</p>
           <button id="save-product" class="w-full rounded-xl bg-stone-900 py-3 text-sm font-semibold text-white">Tải ảnh và đăng sản phẩm</button>
         </form>
         <div class="mt-5 border-t border-stone-200 pt-4">
@@ -137,6 +142,8 @@
     const $ = (id) => document.getElementById(id);
     let products = [];
     let activeFilter = 'all';
+    let detailImages = [];
+    let detailImageIndex = 0;
 
     $('year').textContent = new Date().getFullYear();
 
@@ -231,10 +238,32 @@
       });
     }
 
+    function getProductImages(product) {
+      if (Array.isArray(product.imageUrls) && product.imageUrls.length) return product.imageUrls.filter(Boolean);
+      return product.imageUrl ? [product.imageUrl] : [];
+    }
+
+    function renderDetailImage() {
+      $('detail-image').src = detailImages[detailImageIndex] || '';
+      $('detail-image-count').textContent = detailImages.length > 1
+        ? (detailImageIndex + 1) + ' / ' + detailImages.length + ' ảnh'
+        : (detailImages.length ? '1 / 1 ảnh' : '');
+      $('detail-prev').classList.toggle('hidden', detailImages.length < 2);
+      $('detail-next').classList.toggle('hidden', detailImages.length < 2);
+    }
+
+    function changeDetailImage(direction) {
+      if (detailImages.length < 2) return;
+      detailImageIndex = (detailImageIndex + direction + detailImages.length) % detailImages.length;
+      renderDetailImage();
+    }
+
     function showProduct(id) {
       const p = products.find((item) => item.id === id);
       if (!p) return;
-      $('detail-image').src = p.imageUrl || '';
+      detailImages = getProductImages(p);
+      detailImageIndex = 0;
+      renderDetailImage();
       $('detail-code').textContent = p.productCode ? 'Mã hàng: ' + p.productCode : '';
       $('detail-name').textContent = p.name || p.brand || 'Giày 2hand';
       $('detail-price').textContent = formatPrice(p.price || p.sellingPrice);
@@ -267,6 +296,24 @@
     $('admin-open').addEventListener('click', () => { showMessage(''); openModal('admin-modal'); });
     $('admin-close').addEventListener('click', () => closeModal('admin-modal'));
     $('detail-close').addEventListener('click', () => closeModal('detail-modal'));
+    $('detail-prev').addEventListener('click', () => changeDetailImage(-1));
+    $('detail-next').addEventListener('click', () => changeDetailImage(1));
+
+    let detailTouchStartX = 0;
+    $('detail-image').addEventListener('touchstart', (event) => {
+      detailTouchStartX = event.changedTouches[0].screenX;
+    }, { passive: true });
+    $('detail-image').addEventListener('touchend', (event) => {
+      const deltaX = event.changedTouches[0].screenX - detailTouchStartX;
+      if (Math.abs(deltaX) > 45) changeDetailImage(deltaX < 0 ? 1 : -1);
+    }, { passive: true });
+
+    $('product-image').addEventListener('change', () => {
+      const count = $('product-image').files.length;
+      $('product-image-hint').textContent = count
+        ? 'Đã chọn ' + count + ' ảnh. Ảnh đầu tiên sẽ làm ảnh đại diện.'
+        : 'Có thể chọn nhiều ảnh cùng lúc. Ảnh đầu tiên sẽ làm ảnh đại diện; mỗi ảnh gốc tối đa 12 MB.';
+    });
 
     onAuthStateChanged(auth, (user) => {
       isAdminLoggedIn = !!user;
@@ -356,10 +403,18 @@
       button.textContent = 'Đang tải ảnh...';
       showMessage('');
       try {
-        const file = $('product-image').files[0];
-        if (!file || !file.type.startsWith('image/')) throw new Error('Vui lòng chọn một tệp ảnh hợp lệ.');
-        if (file.size > 12 * 1024 * 1024) throw new Error('Ảnh gốc tối đa 12 MB.');
-        const uploaded = await uploadImage(file);
+        const files = Array.from($('product-image').files || []);
+        if (!files.length) throw new Error('Vui lòng chọn ít nhất một ảnh.');
+        if (files.some((file) => !file.type.startsWith('image/'))) throw new Error('Tất cả tệp được chọn phải là ảnh hợp lệ.');
+        if (files.some((file) => file.size > 12 * 1024 * 1024)) throw new Error('Mỗi ảnh gốc tối đa 12 MB.');
+
+        const uploadedImages = [];
+        for (let index = 0; index < files.length; index++) {
+          button.textContent = 'Đang tải ảnh ' + (index + 1) + '/' + files.length + '...';
+          const uploaded = await uploadImage(files[index]);
+          uploadedImages.push({ url: uploaded.url, fileId: uploaded.fileId });
+        }
+
         const sizes = $('product-sizes').value.split(',').map((s) => s.trim()).filter(Boolean);
         await addDoc(collection(db, 'shoes'), {
           productCode: $('product-code').value.trim(),
@@ -367,13 +422,16 @@
           price: Number($('product-price').value || 0),
           sizes,
           condition: $('product-condition').value,
-          imageUrl: uploaded.url,
-          imageKitFileId: uploaded.fileId,
+          imageUrl: uploadedImages[0].url,
+          imageKitFileId: uploadedImages[0].fileId,
+          imageUrls: uploadedImages.map((image) => image.url),
+          imageKitFileIds: uploadedImages.map((image) => image.fileId),
           status: 'available',
           createdAt: serverTimestamp()
         });
         $('product-form').reset();
-        showMessage('Đã đăng sản phẩm thành công.', false);
+        $('product-image-hint').textContent = 'Có thể chọn nhiều ảnh cùng lúc. Ảnh đầu tiên sẽ làm ảnh đại diện; mỗi ảnh gốc tối đa 12 MB.';
+        showMessage('Đã đăng sản phẩm cùng ' + uploadedImages.length + ' ảnh thành công.', false);
         await loadProducts();
       } catch (error) {
         console.error(error);
@@ -486,29 +544,40 @@
           saveButton.textContent = 'Đang tải ảnh mới...';
 
           uploaded = await uploadImage(pickerFile);
+          const oldImages = getProductImages(p);
+          const oldFileIds = Array.isArray(p.imageKitFileIds) && p.imageKitFileIds.length
+            ? p.imageKitFileIds
+            : (p.imageKitFileId ? [p.imageKitFileId] : []);
           updateData.imageUrl = uploaded.url;
           updateData.imageKitFileId = uploaded.fileId;
+          updateData.imageUrls = [uploaded.url, ...oldImages.slice(1)];
+          updateData.imageKitFileIds = [uploaded.fileId, ...oldFileIds.slice(1)];
         }
 
         saveButton.textContent = 'Đang lưu thay đổi...';
         await updateDoc(doc(db, 'shoes', id), updateData);
 
-        if (uploaded && p.imageKitFileId) {
+        if (uploaded) {
+          const oldFileIds = Array.isArray(p.imageKitFileIds) && p.imageKitFileIds.length
+            ? p.imageKitFileIds
+            : (p.imageKitFileId ? [p.imageKitFileId] : []);
           try {
             const token = await getAdminToken();
-            const response = await fetch(API_BASE + '/imagekit/delete', {
-              method: 'POST',
-              headers: { 'Authorization': 'Bearer ' + token, 'Content-Type': 'application/json' },
-              body: JSON.stringify({ fileId: p.imageKitFileId })
-            });
-            if (!response.ok) {
-              showMessage('Đã cập nhật sản phẩm nhưng chưa xóa được ảnh cũ trên ImageKit.', true);
+            const response = oldFileIds.length
+              ? await Promise.all(oldFileIds.slice(0, 1).map((fileId) => fetch(API_BASE + '/imagekit/delete', {
+                  method: 'POST',
+                  headers: { 'Authorization': 'Bearer ' + token, 'Content-Type': 'application/json' },
+                  body: JSON.stringify({ fileId })
+                })))
+              : [];
+            if (response.some((item) => !item.ok)) {
+              showMessage('Đã cập nhật ảnh đại diện nhưng chưa xóa được ảnh cũ trên ImageKit.', true);
             } else {
-              showMessage('Đã cập nhật giá, tình trạng và ảnh sản phẩm.', false);
+              showMessage('Đã cập nhật giá, tình trạng và ảnh đại diện. Các ảnh chi tiết khác được giữ nguyên.', false);
             }
           } catch (cleanupError) {
             console.error(cleanupError);
-            showMessage('Đã cập nhật sản phẩm nhưng chưa xóa được ảnh cũ trên ImageKit.', true);
+            showMessage('Đã cập nhật sản phẩm nhưng chưa xóa được ảnh đại diện cũ trên ImageKit.', true);
           }
         } else {
           showMessage('Đã cập nhật giá và tình trạng sản phẩm.', false);
@@ -528,14 +597,19 @@
       const p = products.find((item) => item.id === id);
       if (!p || !confirm('Xóa sản phẩm này khỏi danh sách?')) return;
       try {
-        if (p.imageKitFileId) {
+        const fileIds = Array.isArray(p.imageKitFileIds) && p.imageKitFileIds.length
+          ? p.imageKitFileIds
+          : (p.imageKitFileId ? [p.imageKitFileId] : []);
+        if (fileIds.length) {
           const token = await getAdminToken();
-          const response = await fetch(API_BASE + '/imagekit/delete', {
+          const responses = await Promise.all(fileIds.map((fileId) => fetch(API_BASE + '/imagekit/delete', {
             method: 'POST',
             headers: { 'Authorization': 'Bearer ' + token, 'Content-Type': 'application/json' },
-            body: JSON.stringify({ fileId: p.imageKitFileId })
-          });
-          if (!response.ok) throw new Error('Không xóa được ảnh trên ImageKit; dữ liệu sản phẩm được giữ nguyên.');
+            body: JSON.stringify({ fileId })
+          })));
+          if (responses.some((response) => !response.ok)) {
+            throw new Error('Không xóa được một hoặc nhiều ảnh trên ImageKit; dữ liệu sản phẩm được giữ nguyên.');
+          }
         }
         await deleteDoc(doc(db, 'shoes', id));
         showMessage('Đã xóa sản phẩm.', false);
