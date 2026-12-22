@@ -46,7 +46,7 @@
           <h2 class="text-xl font-bold">Sản phẩm</h2>
           <p id="product-count" class="mt-1 text-xs text-stone-500">Đang tải sản phẩm...</p>
         </div>
-        <button id="admin-open" class="rounded-full border border-stone-300 px-4 py-2 text-xs font-semibold hover:bg-white">Quản trị</button>
+        <button id="admin-open" class="ml-auto shrink-0 rounded-full border border-stone-300 px-4 py-2 text-xs font-semibold hover:bg-white">Quản trị</button>
       </div>
 
       <div class="mt-5 flex flex-wrap items-center gap-2">
@@ -101,7 +101,10 @@
         <button id="login-button" class="w-full rounded-xl bg-stone-900 py-3 text-sm font-semibold text-white">Đăng nhập</button>
       </div>
       <div id="manage-panel" class="mt-5 hidden">
-        <p class="mb-4 text-sm text-stone-600">Đã đăng nhập Admin. Thêm sản phẩm mới vào danh mục.</p>
+        <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
+          <p class="text-sm text-stone-600">Đã đăng nhập Admin. Thêm sản phẩm mới vào danh mục.</p>
+          <button id="update-sheet-button" type="button" class="rounded-xl border border-stone-300 px-5 py-2 text-sm font-semibold hover:bg-stone-100">Update</button>
+        </div>
         <form id="product-form" class="space-y-3">
           <input id="product-code" class="field" required maxlength="40" placeholder="Mã hàng (ví dụ: NK001)">
           <input id="product-name" class="field" required maxlength="100" placeholder="Tên giày / thương hiệu">
@@ -292,7 +295,7 @@
 
     const ADMIN_SHEETS_SYNC_KEY = 'liti2hand_admin_sheets_sync_v2';
 
-    async function syncSheetProductsToFirestore() {
+    async function syncSheetProductsToFirestore(force = false) {
       if (!auth.currentUser) return;
       let lastAdminSync = 0;
       try {
@@ -300,7 +303,7 @@
       } catch (error) {
         console.warn('Không đọc được lịch sử đồng bộ Admin:', error);
       }
-      if (lastAdminSync && Date.now() - lastAdminSync < SHEETS_SYNC_INTERVAL) return;
+      if (!force && lastAdminSync && Date.now() - lastAdminSync < SHEETS_SYNC_INTERVAL) return;
 
       try {
         const response = await fetch(SHEETS_SYNC_URL, { method: 'GET' });
@@ -367,7 +370,10 @@
 
         console.info('Đồng bộ Firestore hoàn tất. Tạo mới:', created, 'Cập nhật:', updated);
         if (created || updated) {
-          showMessage('Đồng bộ Google Sheets hoàn tất: tạo ' + created + ' sản phẩm mới, cập nhật ' + updated + ' sản phẩm.', false);
+          showMessage('Cập nhật hoàn tất: tạo ' + created + ' sản phẩm mới, cập nhật ' + updated + ' sản phẩm.', false);
+          await loadProducts();
+        } else if (force) {
+          showMessage('Đã kiểm tra Google Sheets. Dữ liệu trên website hiện đã mới nhất.', false);
           await loadProducts();
         }
       } catch (error) {
@@ -551,6 +557,19 @@
     });
 
     $('admin-open').addEventListener('click', () => { showMessage(''); openModal('admin-modal'); });
+    $('update-sheet-button').addEventListener('click', async () => {
+      const button = $('update-sheet-button');
+      if (!auth.currentUser) return;
+      button.disabled = true;
+      button.textContent = 'Đang cập nhật...';
+      showMessage('Đang lấy dữ liệu mới nhất từ Google Sheets... ', false);
+      try {
+        await syncSheetProductsToFirestore(true);
+      } finally {
+        button.disabled = false;
+        button.textContent = 'Update';
+      }
+    });
     $('admin-close').addEventListener('click', () => closeModal('admin-modal'));
     $('detail-close').addEventListener('click', () => closeModal('detail-modal'));
     $('detail-prev').addEventListener('click', () => changeDetailImage(-1));
