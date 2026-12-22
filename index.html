@@ -116,7 +116,7 @@
   <script type="module">
     import { initializeApp } from 'https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js';
     import { getAuth, signInWithEmailAndPassword, onAuthStateChanged, signOut } from 'https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js';
-    import { getFirestore, collection, getDocs, addDoc, deleteDoc, doc, query, orderBy, serverTimestamp } from 'https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js';
+    import { getFirestore, collection, getDocs, addDoc, updateDoc, deleteDoc, doc, query, orderBy, serverTimestamp } from 'https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js';
 
     const firebaseConfig = {
       apiKey: "AIzaSyD_Kj5-N-5kGc2GVtKvgneELTdi5GgU3-A",
@@ -291,13 +291,95 @@
 
     function renderAdminProducts() {
       $('admin-products').innerHTML = products.map((p) =>
-        '<div class="flex items-center justify-between gap-3 border-b border-stone-100 py-2"><span class="min-w-0 truncate">' +
+        '<div class="flex items-center justify-between gap-3 border-b border-stone-100 py-2">' +
+        '<span class="min-w-0 truncate">' +
         String(p.productCode || p.name || 'Sản phẩm').replace(/</g, '&lt;') +
-        '</span><button class="shrink-0 text-xs font-semibold text-rose-700" data-delete="' + p.id + '">Xóa</button></div>'
+        '</span><div class="flex shrink-0 items-center gap-3">' +
+        '<button class="text-xs font-semibold text-stone-700" data-edit="' + p.id + '">Sửa</button>' +
+        '<button class="text-xs font-semibold text-rose-700" data-delete="' + p.id + '">Xóa</button>' +
+        '</div></div>'
       ).join('') || '<p class="text-xs text-stone-500">Chưa có sản phẩm.</p>';
+
+      $('admin-products').querySelectorAll('[data-edit]').forEach((button) => {
+        button.addEventListener('click', () => editProduct(button.dataset.edit));
+      });
       $('admin-products').querySelectorAll('[data-delete]').forEach((button) => {
         button.addEventListener('click', () => deleteProduct(button.dataset.delete));
       });
+    }
+
+    async function editProduct(id) {
+      const p = products.find((item) => item.id === id);
+      if (!p) return;
+
+      const priceInput = prompt('Nhập giá bán mới (VNĐ):', String(p.price ?? p.sellingPrice ?? 0));
+      if (priceInput === null) return;
+
+      const price = Number(priceInput.trim());
+      if (!Number.isFinite(price) || price < 0) {
+        showMessage('Giá bán phải là số hợp lệ và không âm.');
+        return;
+      }
+
+      const picker = document.createElement('input');
+      picker.type = 'file';
+      picker.accept = 'image/*';
+
+      const pickerFile = await new Promise((resolve) => {
+        picker.addEventListener('change', () => resolve(picker.files[0] || null), { once: true });
+        picker.click();
+      });
+
+      const saveButton = $('save-product');
+      const originalButtonText = saveButton.textContent;
+      saveButton.disabled = true;
+      let uploaded = null;
+
+      try {
+        const updateData = { price };
+
+        if (pickerFile) {
+          if (!pickerFile.type.startsWith('image/')) throw new Error('Vui lòng chọn một tệp ảnh hợp lệ.');
+          if (pickerFile.size > 12 * 1024 * 1024) throw new Error('Ảnh gốc tối đa 12 MB.');
+          saveButton.textContent = 'Đang tải ảnh mới...';
+
+          uploaded = await uploadImage(pickerFile);
+          updateData.imageUrl = uploaded.url;
+          updateData.imageKitFileId = uploaded.fileId;
+        }
+
+        saveButton.textContent = 'Đang lưu thay đổi...';
+        await updateDoc(doc(db, 'shoes', id), updateData);
+
+        if (uploaded && p.imageKitFileId) {
+          try {
+            const token = await getAdminToken();
+            const response = await fetch(API_BASE + '/imagekit/delete', {
+              method: 'POST',
+              headers: { 'Authorization': 'Bearer ' + token, 'Content-Type': 'application/json' },
+              body: JSON.stringify({ fileId: p.imageKitFileId })
+            });
+            if (!response.ok) {
+              showMessage('Đã cập nhật sản phẩm nhưng chưa xóa được ảnh cũ trên ImageKit.', true);
+            } else {
+              showMessage('Đã cập nhật giá và ảnh sản phẩm.', false);
+            }
+          } catch (cleanupError) {
+            console.error(cleanupError);
+            showMessage('Đã cập nhật sản phẩm nhưng chưa xóa được ảnh cũ trên ImageKit.', true);
+          }
+        } else {
+          showMessage('Đã cập nhật giá sản phẩm.', false);
+        }
+
+        await loadProducts();
+      } catch (error) {
+        console.error(error);
+        showMessage(error.message || 'Không thể cập nhật sản phẩm.');
+      } finally {
+        saveButton.disabled = false;
+        saveButton.textContent = originalButtonText;
+      }
     }
 
     async function deleteProduct(id) {
