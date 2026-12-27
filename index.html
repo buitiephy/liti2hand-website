@@ -402,7 +402,10 @@
         if (activeFilter === 'all') return true;
         const productSizes = (p.sizes || []).map((size) => String(size).trim().toLowerCase().replace(/\s+/g, ' '));
         const isSize40WholeGroup = (size) => ['40', '40 1/3', '40,1/3', '40.1/3'].includes(size);
+        const isSize41WholeGroup = (size) => ['41', '41.5', '41,5', '41 1/3', '41,1/3', '41.1/3', '41 2/3', '41,2/3', '41.2/3'].includes(size);
         const isSize42WholeGroup = (size) => ['42', '42 1/3', '42,1/3', '42.1/3'].includes(size);
+        const isSize43WholeGroup = (size) => ['43', '43.5', '43,5', '43 1/3', '43,1/3', '43.1/3', '43 2/3', '43,2/3', '43.2/3'].includes(size);
+        const isSize44WholeGroup = (size) => ['44', '44.5', '44,5', '44 1/3', '44,1/3', '44.1/3', '44 2/3', '44,2/3', '44.2/3'].includes(size);
         if (activeFilter === '40.5') {
           return productSizes.some((size) => size.startsWith('40') && !isSize40WholeGroup(size));
         }
@@ -412,8 +415,17 @@
         if (activeFilter === '40') {
           return productSizes.some(isSize40WholeGroup);
         }
+        if (activeFilter === '41') {
+          return productSizes.some(isSize41WholeGroup);
+        }
         if (activeFilter === '42') {
           return productSizes.some(isSize42WholeGroup);
+        }
+        if (activeFilter === '43') {
+          return productSizes.some(isSize43WholeGroup);
+        }
+        if (activeFilter === '44') {
+          return productSizes.some(isSize44WholeGroup);
         }
         return productSizes.includes(activeFilter);
       });
