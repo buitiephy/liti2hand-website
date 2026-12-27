@@ -401,8 +401,8 @@
         if (activeFilter === 'new') return true;
         if (activeFilter === 'all') return true;
         const normalizeSize = (size) => {
-          const normalized = String(size).trim().toLowerCase().replace(/\\s+/g, '');
-          return normalized.replace(/^(\\d+)[,.]5$/, '$1.5');
+          const normalized = String(size).trim().toLowerCase().replace(/\s+/g, '');
+          return normalized.replace(/^(\d+)[,.]5$/, '$1.5');
         };
         const productSizes = (p.sizes || []).map(normalizeSize);
         const sizeGroups = {
@@ -695,7 +695,7 @@
           uploadedImages.push({ url: uploaded.url, fileId: uploaded.fileId });
         }
 
-        const sizes = $('product-sizes').value.split(/[;\\n]+/).map((s) => s.trim()).filter(Boolean);
+        const sizes = $('product-sizes').value.split(/[;\n]+/).map((s) => s.trim()).filter(Boolean);
         await addDoc(collection(db, 'shoes'), {
           productCode: $('product-code').value.trim(),
           name: $('product-name').value.trim(),
