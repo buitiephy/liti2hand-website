@@ -110,7 +110,7 @@
           <input id="product-code" class="field" required maxlength="40" placeholder="Mã hàng (ví dụ: NK001)">
           <input id="product-name" class="field" required maxlength="100" placeholder="Tên giày / thương hiệu">
           <input id="product-price" class="field" type="number" min="0" placeholder="Giá bán (VNĐ)">
-          <input id="product-sizes" class="field" required placeholder="Size, cách nhau bằng dấu phẩy (ví dụ: 40, 41, 42)">
+          <input id="product-sizes" class="field" required placeholder="Size, cách nhau bằng dấu chấm phẩy (ví dụ: 40; 40,5; 41)">
           <select id="product-condition" class="field" aria-label="Tình trạng giày"><option value="used" selected>USED – Giày đã qua sử dụng</option><option value="new">NEW – Giày mới, chưa qua sử dụng</option></select>
           <input id="product-image" class="field" type="file" accept="image/*" multiple required>
           <p id="product-image-hint" class="text-xs leading-5 text-stone-500">Có thể chọn nhiều ảnh cùng lúc. Ảnh đầu tiên sẽ làm ảnh đại diện; mỗi ảnh gốc tối đa 12 MB.</p>
@@ -400,34 +400,24 @@
         if (isArchived(p)) return false;
         if (activeFilter === 'new') return true;
         if (activeFilter === 'all') return true;
-        const productSizes = (p.sizes || []).map((size) => String(size).trim().toLowerCase().replace(/\s+/g, ' '));
-        const isSize40WholeGroup = (size) => ['40', '40 1/3', '40,1/3', '40.1/3'].includes(size);
-        const isSize41WholeGroup = (size) => ['41', '41.5', '41,5', '41 1/3', '41,1/3', '41.1/3', '41 2/3', '41,2/3', '41.2/3'].includes(size);
-        const isSize42WholeGroup = (size) => ['42', '42 1/3', '42,1/3', '42.1/3'].includes(size);
-        const isSize43WholeGroup = (size) => ['43', '43.5', '43,5', '43 1/3', '43,1/3', '43.1/3', '43 2/3', '43,2/3', '43.2/3'].includes(size);
-        const isSize44WholeGroup = (size) => ['44', '44.5', '44,5', '44 1/3', '44,1/3', '44.1/3', '44 2/3', '44,2/3', '44.2/3'].includes(size);
-        if (activeFilter === '40.5') {
-          return productSizes.some((size) => size.startsWith('40') && !isSize40WholeGroup(size));
-        }
-        if (activeFilter === '42.5') {
-          return productSizes.some((size) => size.startsWith('42') && !isSize42WholeGroup(size));
-        }
-        if (activeFilter === '40') {
-          return productSizes.some(isSize40WholeGroup);
-        }
-        if (activeFilter === '41') {
-          return productSizes.some(isSize41WholeGroup);
-        }
-        if (activeFilter === '42') {
-          return productSizes.some(isSize42WholeGroup);
-        }
-        if (activeFilter === '43') {
-          return productSizes.some(isSize43WholeGroup);
-        }
-        if (activeFilter === '44') {
-          return productSizes.some(isSize44WholeGroup);
-        }
-        return productSizes.includes(activeFilter);
+        const normalizeSize = (size) => {
+          const normalized = String(size).trim().toLowerCase().replace(/\\s+/g, '');
+          return normalized.replace(/^(\\d+)[,.]5$/, '$1.5');
+        };
+        const productSizes = (p.sizes || []).map(normalizeSize);
+        const sizeGroups = {
+          '39': ['39', '39.5'],
+          '40': ['40'],
+          '40.5': ['40.5'],
+          '41': ['41', '41.5'],
+          '42': ['42'],
+          '42.5': ['42.5'],
+          '43': ['43', '43.5'],
+          '44': ['44', '44.5'],
+          '45': ['45']
+        };
+        return (sizeGroups[activeFilter] || [normalizeSize(activeFilter)])
+          .some((size) => productSizes.includes(size));
       });
       $('product-count').textContent = visible.length + ' sản phẩm';
       $('status').classList.toggle('hidden', visible.length > 0);
@@ -705,7 +695,7 @@
           uploadedImages.push({ url: uploaded.url, fileId: uploaded.fileId });
         }
 
-        const sizes = $('product-sizes').value.split(',').map((s) => s.trim()).filter(Boolean);
+        const sizes = $('product-sizes').value.split(/[;\\n]+/).map((s) => s.trim()).filter(Boolean);
         await addDoc(collection(db, 'shoes'), {
           productCode: $('product-code').value.trim(),
           name: $('product-name').value.trim(),
